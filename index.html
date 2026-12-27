@@ -10,12 +10,12 @@ button,input,select{border-radius:7px}button{cursor:pointer}button:hover{border-
 #drawer{position:fixed;z-index:8;top:60px;left:12px;width:520px;max-width:90vw;max-height:80vh;overflow:auto;background:#1b212a;border:1px solid #3a4452;border-radius:12px;padding:12px;box-shadow:0 12px 40px #0009}#drawer[hidden]{display:none}
 #cat div{display:grid;grid-template-columns:1fr 1fr;gap:6px}#cat h4{margin:12px 0 6px;grid-column:1/3}#stats p,#stats .ok,#stats .bad{background:#202732;padding:7px 10px;border-radius:8px;margin:6px 0}details{margin:8px 0}
 </style>
-<div id="menu"><h1>FRC Robot Builder</h1><p>Design, check and animate your robot.</p><button id="go">Open Robot Maker</button><button id="goimp">Import a 3D model</button></div><input id="mfile" type="file" accept=".stl,.obj,.glb" hidden>
-<header><button id="add">＋ Add part</button><button id="mv">Move</button><button id="rt">Rotate</button><button id="csv">Export parts CSV</button><button id="home">Menu</button><button id="imp">Import model</button><label><input type="checkbox" id="shad" checked>Shadows</label><b>FRC Robot Builder</b><select id="preset"><option value="0">Empty Swerve Base</option><option value="1">KitBot Tank Drive</option><option value="2">Full Competition Bot</option></select>
+<div id="menu"><h1>FRC Robot Builder</h1><p>Design, check and animate your robot.</p><button id="go">Open Robot Maker</button><button id="goimp">Import a 3D model</button></div><input id="mfile" type="file" accept=".stl,.obj,.glb,.step,.stp" hidden>
+<header><button id="add">＋ Add part</button><button id="mv">Move</button><button id="rt">Rotate</button><button id="fit">Fit bumpers</button><button id="stl">Export STL</button><button id="keep">Save concept</button><button id="cmp">Compare</button><button id="csv">Export parts CSV</button><button id="home">Menu</button><button id="imp">Import model</button><label><input type="checkbox" id="shad" checked>Shadows</label><b>FRC Robot Builder</b><select id="preset"><option value="0">Empty Swerve Base</option><option value="1">KitBot Tank Drive</option><option value="2">Full Competition Bot</option></select>
 <button id="undo">Undo</button><button id="redo">Redo</button><button id="reset">Reset</button><button id="save">Save</button><button id="load">Load</button><input id="file" type="file" accept=".json" hidden>
 <select id="snap"><option>0.25</option><option selected>0.5</option><option>1</option></select>in <select id="asnap"><option>15</option><option>45</option><option>90</option></select>°
 <label><input type="checkbox" id="sym">Mirror</label><label><input type="checkbox" id="wire">Wireframe</label><label><input type="checkbox" id="sim">Simulate</label></header>
-<div id="drawer" hidden><input id="q" placeholder="Search parts"><div id="cat"></div></div><main id="view"><div id="hud"></div></main>
+<div id="drawer2" hidden style="position:fixed;z-index:8;top:100px;left:12px;background:#1b212a;border:1px solid #3a4452;border-radius:12px;padding:12px;max-width:90vw;overflow:auto"></div><div id="drawer" hidden><input id="q" placeholder="Search parts"><div id="cat"></div></div><main id="view"><div id="hud"></div></main>
 <aside><details><summary>Rules and drivetrain</summary><label>Max weight lb<input id="rw" type="number" value="115"></label><label>Max perimeter in<input id="rp" type="number" value="110"></label><label>Max height in<input id="rh" type="number" value="30"></label>
 <label>Motor<select id="motor"><option value="6000">Kraken X60</option><option value="6784">NEO Vortex</option><option value="6380">Falcon 500</option><option value="5676">NEO</option></select></label><label>Gear ratio<input id="ratio" type="number" value="6.75" step=".01"></label><label>Wheel dia. in<input id="dia" type="number" value="4"></label></details><div id="stats"></div><div id="insp"></div><h4>Outliner</h4><div id="tree"></div></aside>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
@@ -26,6 +26,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {TransformControls} from 'three/addons/controls/TransformControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {STLExporter} from 'three/addons/exporters/STLExporter.js';
 import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 const $=id=>document.getElementById(id);
@@ -58,7 +59,19 @@ let models=[],msel=null,parts=[],sel=-1,hist=[],future=[],time=0;
 const dummy=new THREE.Object3D();dummy.rotation.order='YXZ';scene.add(dummy);
 const gizmo=new TransformControls(cam,R.domElement);scene.add(gizmo);
 function write(){parts.forEach((p,i)=>S.set(p,i*11))}
-function rebuild(){w.build(parts.length,time,+$('sim').checked);meshes.forEach((m,i)=>{m.count=w.count[i];m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;m.boundingSphere=null})}
+function rebuild(){w.build(parts.length,time,+$('sim').checked);tint();meshes.forEach((m,i)=>{m.count=w.count[i];m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;m.boundingSphere=null})}
+function boxes(){const b=parts.map(()=>new THREE.Box3()),m=new THREE.Matrix4(),t=new THREE.Box3();meshes.forEach((q,h)=>{for(let j=0;j<w.count[h];j++){m.fromArray(w.mats[h],j*16);t.min.setScalar(-.5);t.max.setScalar(.5);b[owners[h][j]].union(t.applyMatrix4(m))}});return b}
+function tint(){const hit=w.clashes(parts.length);meshes.forEach((q,h)=>{for(let j=0;j<w.count[h];j++)if(hit.has(owners[h][j]))w.cols[h].set([1,.02,.02],j*3)})}
+function snapPart(){const p=parts[sel];if(!p||msel)return;const b=boxes(),a=b[sel];['x','y','z'].forEach((k,n)=>{let best=.75;b.forEach((o,i)=>{if(i==sel||o.isEmpty()||!a.clone().expandByScalar(.75).intersectsBox(o))return;for(const d of[o.max[k]-a.min[k],o.min[k]-a.max[k],o.min[k]-a.min[k],o.max[k]-a.max[k]])if(Math.abs(d)<Math.abs(best))best=d});if(Math.abs(best)<.75)p[n+1]=r3(p[n+1]+best)})}
+function fit(){const [,W,L]=st,fr=boxes().filter((o,i)=>types[parts[i][0]].sub<2&&!o.isEmpty()).reduce((a,o)=>a.union(o),new THREE.Box3());if(fr.isEmpty())return;const c=fr.getCenter(new THREE.Vector3());commit();let p=parts.find(p=>types[p[0]].sub==4);if(!p){p=make(20);parts.push(p)}p[1]=r3(c.x);p[3]=r3(c.z);p[4]=p[8]=p[9]=0;p[5]=r3(W);p[10]=r3(L);const lb=r3((2*(W+L)+14)*.12);types[20].lb=lb;w.setlb(20,lb);refresh()}
+function phys(){const M={6000:[7.09,366,2],6784:[3.6,211,3.6],6380:[4.69,257,1.5],5676:[2.6,105,1.8]},free=+$('motor').value,[ts,is,i0]=M[free],G=+$('ratio').value,r=$('dia').value*.0127,d=parts.filter(p=>p[0]==3||p[0]==4);if(!d.length||!(G>0&&r>0))return;
+ const m=(parts.reduce((a,p)=>a+types[p[0]].lb,0)+models.reduce((a,o)=>a+o.userData.lb,0))*.4536,lim=ts*(60-i0)/(is-i0);let v=0,x=0,t=0,t15=0,a0=0;
+ for(;t<8;t+=.005){const tq=Math.max(0,Math.min(lim,ts*(1-v/r*G*9.5493/free))),a=Math.max(0,Math.min(1.1*9.81,d.length*tq*G*.9/r/m-.02*9.81));if(!t)a0=a;v+=a*.005;x+=v*.005;if(!t15&&x>4.572)t15=t}
+ const half=k=>Math.min(Math.max(...d.map(p=>p[k]))-st[k==1?4:6],st[k==1?4:6]-Math.min(...d.map(p=>p[k]))),tip=9.81*Math.max(0,Math.min(half(1),half(3)))/Math.max(st[5],.1);
+ lastSpeed=v*3.281;$('stats').innerHTML+=`<p>Top speed ${f(v*3.281)} ft/s · 15 ft in ${t15?f(t15,2):'>8'} s<br>Launch accel ${f(a0*3.281)} ft/s²<br>Tips above ${f(tip*3.281)} ft/s² ${tip<a0?'⚠ can tip':''}</p>`}
+let lastSpeed=0,concepts=[];try{concepts=JSON.parse(localStorage.getItem('frc-concepts'))||[]}catch{}
+function autosave(){try{localStorage.setItem('frc-auto',JSON.stringify({parts,weights:types.map(t=>t.lb),rules:rules()}))}catch{}}
+function showConcepts(){const d=$('drawer2');d.innerHTML=concepts.length?'<table cellpadding="6"><tr><th>Concept</th><th>lb</th><th>Perimeter in</th><th>Height in</th><th>ft/s</th><th>Parts</th><th></th></tr>'+concepts.map((q,i)=>`<tr><td>${String.fromCharCode(65+i)}</td>${q.map(v=>`<td>${+v}</td>`).join('')}<td><button data-x="${i}">Remove</button></td></tr>`).join('')+'</table>':'No saved concepts yet.';try{localStorage.setItem('frc-concepts',JSON.stringify(concepts))}catch{}}
 function refresh(){write();rebuild();
  let [wt,W,L,H,x,y,z,v,cov]=st;const per=st[9];
  let tw=parts.reduce((a,p)=>a+types[p[0]].lb,0);for(const m of models){const k=m.userData.lb;if(!k)continue;const c=new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());x=(x*tw+c.x*k)/(tw+k);y=(y*tw+c.y*k)/(tw+k);z=(z*tw+c.z*k)/(tw+k);tw+=k;wt+=k}cog.position.set(x,y,z);box.position.y=H/2;box.scale.set(W,H||1,L);
@@ -67,43 +80,45 @@ function refresh(){write();rebuild();
  const by=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,i)=>[n,parts.reduce((a,p)=>a+(types[p[0]].sub==i?types[p[0]].lb:0),0)]);
  $('stats').innerHTML=rule(wt<=mw+.001,`Weight ${f(wt)} / ${mw} lb`)+rule(per<=mp+.001,`Frame perimeter ${f(per)} / ${mp} in`)+rule(H<=mh+.001,`Height ${f(H)} / ${mh} in`)+rule(cov,'Bumpers cover frame')+`<p>Footprint ${f(W)} × ${f(L)} in<br>Free speed ${f(spd)} ft/s<br>CoG ${f(x)}, ${f(y)}, ${f(z)}</p><p>${by.map(b=>b[0]+': '+f(b[1])+' lb').join('<br>')}</p>`;
  $('tree').innerHTML=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,s)=>`<b>${n}</b>`+parts.map((p,i)=>types[p[0]].sub==s?`<div><button data-s="${i}">${types[p[0]].name}</button><button data-h="${i}">${p[7]?'Show':'Hide'}</button></div>`:'').join('')).join('');
- inspect();}
+ phys();inspect();lastR=rules();autosave();}
 function inspect(){if(sel>=0)msel=null;
  if(msel){const u=msel.userData;gizmo.attach(msel);gizmo.showX=gizmo.showY=gizmo.showZ=true;$('insp').innerHTML=`<h4 id="mname"></h4><label>Scale<input type="number" id="mscale" step="any" min="0" value="${u.scale}"></label><label>Weight lb<input type="number" id="mlb" min="0" value="${u.lb}"></label><button id="mdel">Delete</button>`;$('mname').textContent=u.name;return}
  
  const t=types[p[0]];dummy.position.set(p[1],p[2],p[3]);dummy.rotation.set(p[8],p[4],p[9]);gizmo.attach(dummy);
  const num=(n,k,v)=>`<label>${n}<input type="number" step="any" data-k="${k}" value="${+v.toFixed(2)}"></label>`,sl=(n,k)=>`<label>${n} ${p[k]}<input type="range" data-k="${k}" min="${t.lo}" max="${t.hi}" step=".5" value="${p[k]}"></label>`,two=p[0]==2||t.sub==4;
  $('insp').innerHTML=`<h4>${t.name}</h4>`+['X','Y','Z'].map((n,i)=>num(n,i+1,p[i+1])).join('')+[['Yaw °',4],['Pitch °',8],['Roll °',9]].map(([n,k])=>num(n,k,p[k]*180/Math.PI)).join('')+(t.hi?sl(two?'Width':'Size / position',5):'')+(two?sl('Depth',10):'')+`<label>Weight lb (all of this type)<input id="tlb" type="number" step="any" min="0" value="${+t.lb.toFixed(2)}"></label><label>Color<input type="color" data-k="6" value="#${(p[6]<0?0xb8bec6:p[6]).toString(16).padStart(6,'0')}"></label><button id="dup">Duplicate</button> <button id="mir">Mirror</button> <button id="del">Delete</button>`;}
-const commit=()=>{hist.push(JSON.stringify(parts));if(hist.length>100)hist.shift();future=[]};
+let lastR;const IDS=['rw','rp','rh','motor','ratio','dia'],rules=()=>IDS.map(i=>$(i).value);
+const snap=()=>({p:JSON.stringify(parts),l:types.map(t=>t.lb),r:lastR||rules(),m:models.map(o=>[o,o.userData.lb,o.userData.scale,o.position.clone(),o.rotation.clone()])});
+//const commit=()=>{hist.push(snap());if(hist.length>100)hist.shift();future=[]};
 const mirrored=p=>{const q=[...p];q[1]=-q[1];q[4]=-q[4];q[9]=-q[9];return q};
 const make=(t,x=0,y=0,z=0,yaw=0)=>[t,x,y,z,yaw,types[t].def,-1,0,0,0,types[t].def];
 function add(...ps){if(parts.length+ps.length>200)return;commit();parts.push(...ps);sel=parts.length-1;refresh()}
 function preset(n){const a=[];const add4=f=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([i,j])=>a.push(f(i,j)));
- a.push(make(0,0,3,-13),make(0,0,3,13),make(0,-13,3,0,Math.PI/2),make(0,13,3,0,Math.PI/2),make(2,0,2,0),make(11,-6,2.1,-5),make(12,6,2.1,-5),make(13,0,2.1,7));
- add4((i,j)=>n==1?make(4,i*12,0,j*10,i<0?0:Math.PI):make(3,i*10.5,0,j*10.5));
- if(n==2)a.push(make(16,0,3,0),make(18,0,1,13),make(20));
+ a.push(make(0,0,3,-13),make(0,0,3,13),make(0,-13,3,0,Math.PI/2),make(0,13,3,0,Math.PI/2),make(2,0,2,0),make(11,-5,2.1,-3.5),make(12,5,2.1,-3.5),make(13,0,2.1,7));
+ add4((i,j)=>n==1?make(4,i*11,0,j*9,i<0?0:Math.PI):make(3,i*10.5,0,j*10.5));
+ if(n==2)a.push(make(16,0,3,0),make(18,0,8,8),make(20));
  a.slice(0,4).forEach(p=>p[5]=27);commit();parts=a;sel=-1;refresh()}
 const list=()=>{$('cat').innerHTML=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,s)=>{const b=types.map((t,i)=>t.sub==s&&t.name.toLowerCase().includes($('q').value.toLowerCase())?`<button data-t="${i}">${t.name} · ${f(t.lb)} lb</button>`:'').join('');return b?`<div><h4>${n}</h4>${b}</div>`:''}).join('')};
 $('q').oninput=list;list();
 $('cat').onclick=e=>{const b=e.target.closest('[data-t]');if(!b)return;$('drawer').hidden=true;const p=make(+b.dataset.t,0,+b.dataset.t<20?3:0,0);if($('sym').checked&&p[0]<20){p[1]=8;add(mirrored(p),p)}else add(p)};
 $('tree').onclick=e=>{const d=e.target.dataset;if(d.s)sel=+d.s;if(d.h){commit();parts[d.h][7]^=1}refresh()};
-$('insp').onchange=e=>{if(msel){const v=Math.max(0,+e.target.value||0);if(e.target.id=='mlb')msel.userData.lb=v;else if(v){msel.userData.scale=v;msel.scale.setScalar(v)}refresh();return}
- if(e.target.id=='tlb'){const t=parts[sel][0],v=Math.max(0,+e.target.value||0);types[t].lb=v;w.setlb(t,v);refresh();return}const k=+e.target.dataset.k;if(!k)return;commit();const v=e.target.value;parts[sel][k]=k==6?parseInt(v.slice(1),16):k==4||k==8||k==9?v*Math.PI/180:+v;refresh()};
+$('insp').onchange=e=>{if(msel){commit();const v=Math.max(0,+e.target.value||0);if(e.target.id=='mlb')msel.userData.lb=v;else if(v){msel.userData.scale=v;msel.scale.setScalar(v)}refresh();return}
+ if(e.target.id=='tlb'){const t=parts[sel][0],v=Math.max(0,+e.target.value||0);commit();types[t].lb=v;w.setlb(t,v);refresh();return}const k=+e.target.dataset.k;if(!k)return;commit();const v=e.target.value;parts[sel][k]=k==6?parseInt(v.slice(1),16):k==4||k==8||k==9?v*Math.PI/180:+v;refresh()};
 $('insp').onclick=e=>{if(msel){if(e.target.id=='mdel')remove();return}const id=e.target.id,p=parts[sel];if(id=='dup'){const q=[...p];q[1]+=2;q[3]+=2;add(q)}if(id=='mir')add(mirrored(p));if(id=='del')remove()};
-function remove(){if(msel){gizmo.detach();scene.remove(msel);models=models.filter(m=>m!=msel);msel=null;refresh();return}if(sel<0)return;commit();parts.splice(sel,1);sel=-1;refresh()}
-function swap(a,b){if(!a.length)return;b.push(JSON.stringify(parts));parts=JSON.parse(a.pop());sel=-1;refresh()}
+function remove(){if(msel){commit();gizmo.detach();scene.remove(msel);models=models.filter(m=>m!=msel);msel=null;refresh();return}if(sel<0)return;commit();parts.splice(sel,1);sel=-1;refresh()}
+function swap(a,b){if(!a.length)return;b.push(snap());const d=a.pop();parts=JSON.parse(d.p);d.l.forEach((v,t)=>{types[t].lb=v;w.setlb(t,v)});d.r.forEach((v,i)=>$(IDS[i]).value=v);gizmo.detach();msel=null;sel=-1;models.forEach(o=>scene.remove(o));models=d.m.map(([o,lb,k,p,r])=>{Object.assign(o.userData,{lb,scale:k});o.scale.setScalar(k);o.position.copy(p);o.rotation.copy(r);scene.add(o);return o});lastR=d.r;refresh()}
 $('undo').onclick=()=>swap(hist,future);$('redo').onclick=()=>swap(future,hist);
 $('reset').onclick=()=>{commit();parts=[];sel=-1;refresh()};$('preset').onchange=e=>preset(+e.target.value);
 $('save').onclick=()=>down_('robot.json',JSON.stringify({parts,weights:types.map(t=>t.lb),rules:['rw','rp','rh','motor','ratio','dia'].map(i=>$(i).value),models:models.map(m=>({...m.userData,pos:m.position.toArray(),rot:m.rotation.toArray().slice(0,3)}))}));
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{let d=JSON.parse(await e.target.files[0].text());if(Array.isArray(d))d={parts:d};
  const ps=d.parts.map(p=>{const q=[...p];if(q.length==8)q.push(0,0,types[q[0]].def);return q});if(!(ps.length<=200&&ps.every(p=>p.length==11&&p.every(Number.isFinite)&&types[p[0]])))throw 0;
- d.weights?.forEach((v,t)=>{if(types[t]){types[t].lb=+v;w.setlb(t,+v)}});d.rules?.forEach((v,i)=>$(['rw','rp','rh','motor','ratio','dia'][i]).value=v);
+ commit();d.weights?.forEach((v,t)=>{if(types[t]){types[t].lb=+v;w.setlb(t,+v)}});d.rules?.forEach((v,i)=>$(['rw','rp','rh','motor','ratio','dia'][i]).value=v);
  gizmo.detach();msel=null;models.forEach(m=>scene.remove(m));models=[];
  for(const m of d.models||[]){const g=await addModel(m.name,m.ext,Uint8Array.from(atob(m.b64),c=>c.charCodeAt(0)).buffer);g.userData.lb=m.lb;g.userData.scale=m.scale;g.scale.setScalar(m.scale);g.position.fromArray(m.pos);g.rotation.set(...m.rot)}
- commit();parts=ps;sel=-1;msel=null;list();refresh()}catch{alert('Not a valid robot file')}e.target.value=''};
+ parts=ps;sel=-1;msel=null;list();refresh()}catch{alert('Not a valid robot file')}e.target.value=''};
 $('wire').onchange=e=>mat.wireframe=e.target.checked;$('sim').onchange=refresh;
-gizmo.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value){if(!msel)commit()}else refresh()});
+gizmo.addEventListener('dragging-changed',e=>{orbit.enabled=!e.value;if(e.value)commit();else{snapPart();refresh()}});
 gizmo.addEventListener('objectChange',()=>{if(msel)return;const p=parts[sel];p[1]=r3(dummy.position.x);p[2]=r3(dummy.position.y);p[3]=r3(dummy.position.z);p[4]=dummy.rotation.y;p[8]=dummy.rotation.x;p[9]=dummy.rotation.z;write();rebuild()});
 function snaps(){gizmo.setTranslationSnap(+$('snap').value);gizmo.setRotationSnap($('asnap').value*Math.PI/180)}
 $('snap').onchange=$('asnap').onchange=snaps;snaps();
@@ -120,19 +135,31 @@ const menu=on=>{$('menu').hidden=!on;orbit.autoRotate=on};
 $('go').onclick=()=>menu(false);$('home').onclick=()=>menu(true);$('imp').onclick=$('goimp').onclick=()=>$('mfile').click();
 $('shad').onchange=e=>sun.castShadow=e.target.checked;
 async function addModel(name,ext,data){const metal=new THREE.MeshStandardMaterial({color:0xaab0b8,metalness:.6,roughness:.4});let o;
-  if(ext=='stl')o=new THREE.Mesh(new STLLoader().parse(data),metal);
+  if(ext=='step'||ext=='stp'){if(!window.occtimportjs)await new Promise((ok,no)=>{const e=document.createElement('script');e.src=OCCT+'.js';e.onload=ok;e.onerror=no;document.head.append(e)});
+   const res=(await occtimportjs({locateFile:()=>OCCT+'.wasm'})).ReadStepFile(new Uint8Array(data),{linearUnit:'inch'});if(!res.success)throw 0;o=new THREE.Group();
+   for(const q of res.meshes){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(q.attributes.position.array,3));g.setIndex(q.index.array);g.computeVertexNormals();o.add(new THREE.Mesh(g,metal))}}
+  else   if(ext=='stl')o=new THREE.Mesh(new STLLoader().parse(data),metal);
   else if(ext=='obj'){o=new OBJLoader().parse(new TextDecoder().decode(data));o.traverse(c=>{if(c.isMesh)c.material=metal})}
   else o=(await new GLTFLoader().parseAsync(data,'')).scene;
   o.traverse(c=>{if(c.isMesh)c.castShadow=c.receiveShadow=true});
   const b=new THREE.Box3().setFromObject(o),size=b.getSize(new THREE.Vector3()),c=b.getCenter(new THREE.Vector3()),big=Math.max(size.x,size.y,size.z);
   if(!(big>0))throw 0;
   o.position.sub(new THREE.Vector3(c.x,b.min.y,c.z));const g=new THREE.Group();g.add(o);
-  let k=ext=='stl'?1/25.4:ext=='glb'?39.37:1;if(big*k>60||big*k<1)k=20/big;
+  let k=ext=='step'||ext=='stp'?1:ext=='stl'?1/25.4:ext=='glb'?39.37:1;if(ext!='step'&&ext!='stp'&&(big*k>60||big*k<1))k=20/big;
   g.scale.setScalar(k);g.userData={name:file.name,scale:k,lb:0};scene.add(g);models.push(g);const u=new Uint8Array(data);let t='';for(let n=0;n<u.length;n+=32768)t+=String.fromCharCode(...u.subarray(n,n+32768));Object.assign(g.userData,{ext,b64:btoa(t)});return g}
-$('mfile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{msel=await addModel(file.name,file.name.split('.').pop().toLowerCase(),await file.arrayBuffer());sel=-1;menu(false);refresh()}catch{alert('Could not read that model. Use STL, OBJ or a self-contained GLB.')}e.target.value=''};
+$('mfile').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{commit();msel=await addModel(file.name,file.name.split('.').pop().toLowerCase(),await file.arrayBuffer());sel=-1;menu(false);refresh()}catch{alert('Could not read that model. Use STL, OBJ or a self-contained GLB.')}e.target.value=''};
+const OCCT='https://cdn.jsdelivr.net/npm/occt-import-js@0.0.23/dist/occt-import-js';
+$('fit').onclick=fit;
+$('stl').onclick=()=>{const g=new THREE.Group(),m=new THREE.Matrix4();meshes.forEach((q,h)=>{for(let j=0;j<w.count[h];j++){const e=new THREE.Mesh(geos[h]);m.fromArray(w.mats[h],j*16).decompose(e.position,e.quaternion,e.scale);g.add(e)}});models.forEach(o=>g.add(o.clone()));g.scale.setScalar(25.4);g.updateMatrixWorld(true);down_('robot.stl',new STLExporter().parse(g,{binary:true}))};
 function down_(n,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text]));a.download=n;a.click()}
 $('csv').onclick=()=>{const rows=types.map((t,i)=>[t.name,parts.filter(p=>p[0]==i).length,t.lb]).filter(r=>r[1]).concat(models.map(m=>[m.userData.name,1,m.userData.lb]));down_('parts.csv',['Part,Qty,lb each,Total lb',...rows.map(([n,q,l])=>`"${n.replace(/"/g,'""').replace(/^[=+@-]/,"'$&")}",${q},${f(l,2)},${f(q*l,2)}`)].join('\n'))};
 $('add').onclick=()=>$('drawer').hidden=!$('drawer').hidden;$('mv').onclick=()=>mode('translate');$('rt').onclick=()=>mode('rotate');
-['rw','rp','rh','motor','ratio','dia'].forEach(i=>$(i).onchange=refresh);
-preset(0);hist=[];menu(true);
+['rw','rp','rh','motor','ratio','dia'].forEach(i=>$(i).onchange=()=>{commit();refresh()});
+let auto=null;try{auto=JSON.parse(localStorage.getItem('frc-auto'))}catch{}
+$('keep').onclick=()=>{const lb=parts.reduce((a,p)=>a+(p[0]==13||types[p[0]].sub==4?0:types[p[0]].lb),0)+models.reduce((a,o)=>a+o.userData.lb,0);concepts=[...concepts,[lb,st[9],st[3],parts.some(p=>p[0]==3||p[0]==4)?lastSpeed:0,parts.length].map(v=>+v.toFixed(1))].slice(-6);$('drawer2').hidden=false;showConcepts()};
+$('cmp').onclick=()=>{$('drawer2').hidden=!$('drawer2').hidden;showConcepts()};
+$('drawer2').onclick=e=>{const x=e.target.dataset.x;if(x){concepts.splice(+x,1);showConcepts()}};
+preset(0);
+if(auto?.parts?.every(p=>p.length==11&&p.every(Number.isFinite)&&types[p[0]])){auto.weights.forEach((v,t)=>{if(types[t]){types[t].lb=v;w.setlb(t,v)}});auto.rules.forEach((v,i)=>$(IDS[i]).value=v);parts=auto.parts;sel=-1;list();refresh()}
+hist=[];menu(true);
 </script>
