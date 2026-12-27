@@ -66,7 +66,6 @@ function refresh(){write();rebuild();
  const rule=(ok,t)=>`<div class="${ok?'ok':'bad'}">${ok?'✓':'✗'} ${t}</div>`,mw=+$('rw').value,mp=+$('rp').value,mh=+$('rh').value,spd=v&&+$('ratio').value>0?$('motor').value/$('ratio').value*Math.PI*$('dia').value/720:0;
  const by=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,i)=>[n,parts.reduce((a,p)=>a+(types[p[0]].sub==i?types[p[0]].lb:0),0)]);
  $('stats').innerHTML=rule(wt<=mw+.001,`Weight ${f(wt)} / ${mw} lb`)+rule(per<=mp+.001,`Frame perimeter ${f(per)} / ${mp} in`)+rule(H<=mh+.001,`Height ${f(H)} / ${mh} in`)+rule(cov,'Bumpers cover frame')+`<p>Footprint ${f(W)} × ${f(L)} in<br>Free speed ${f(spd)} ft/s<br>CoG ${f(x)}, ${f(y)}, ${f(z)}</p><p>${by.map(b=>b[0]+': '+f(b[1])+' lb').join('<br>')}</p>`;
- $('stats').innerHTML=rule(wt<=115.001,`Weight ${f(wt)} / 115 lb`)+`<meter max="115" value="${wt}"></meter>`+rule(per<=120.001,`Perimeter ${f(per)} / 120 in`)+`<meter max="120" value="${per}"></meter>`+rule(cov,'Bumpers cover frame')+`<p>W ${f(W)} × L ${f(L)} × H ${f(H)} in<br>Est. top speed ${v} ft/s<br>CoG ${f(x)}, ${f(y)}, ${f(z)}</p>`;
  $('tree').innerHTML=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,s)=>`<b>${n}</b>`+parts.map((p,i)=>types[p[0]].sub==s?`<div><button data-s="${i}">${types[p[0]].name}</button><button data-h="${i}">${p[7]?'Show':'Hide'}</button></div>`:'').join('')).join('');
  inspect();}
 function inspect(){if(sel>=0)msel=null;
@@ -81,7 +80,7 @@ const make=(t,x=0,y=0,z=0,yaw=0)=>[t,x,y,z,yaw,types[t].def,-1,0,0,0,types[t].de
 function add(...ps){if(parts.length+ps.length>200)return;commit();parts.push(...ps);sel=parts.length-1;refresh()}
 function preset(n){const a=[];const add4=f=>[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([i,j])=>a.push(f(i,j)));
  a.push(make(0,0,3,-13),make(0,0,3,13),make(0,-13,3,0,Math.PI/2),make(0,13,3,0,Math.PI/2),make(2,0,2,0),make(11,-6,2.1,-5),make(12,6,2.1,-5),make(13,0,2.1,7));
- add4((i,j)=>n==1?make(4,i*12,0,j*10,i<0?Math.PI:0):make(3,i*11,0,j*11));
+ add4((i,j)=>n==1?make(4,i*12,0,j*10,i<0?0:Math.PI):make(3,i*10.5,0,j*10.5));
  if(n==2)a.push(make(16,0,3,0),make(18,0,1,13),make(20));
  a.slice(0,4).forEach(p=>p[5]=27);commit();parts=a;sel=-1;refresh()}
 const list=()=>{$('cat').innerHTML=['Drivetrain','Frame','Electronics','Mechanisms','Bumpers'].map((n,s)=>{const b=types.map((t,i)=>t.sub==s&&t.name.toLowerCase().includes($('q').value.toLowerCase())?`<button data-t="${i}">${t.name} · ${f(t.lb)} lb</button>`:'').join('');return b?`<div><h4>${n}</h4>${b}</div>`:''}).join('')};
